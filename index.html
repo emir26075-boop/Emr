@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Restoran Sipariş Sistemi</title>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; padding: 0; background: #f4f4f4; }
+    header { background: #333; color: white; padding: 15px; text-align: center; }
+    nav { display: flex; justify-content: space-around; background: #444; }
+    nav button { flex: 1; padding: 12px; border: none; background: #444; color: white; font-size: 16px; cursor: pointer; }
+    nav button.active { background: #666; }
+    section { padding: 20px; display: none; }
+    section.active { display: block; }
+    .menu-item { display: flex; justify-content: space-between; background: white; padding: 10px; margin: 5px 0; border-radius: 5px; }
+    .menu-item button { background: green; color: white; border: none; padding: 5px 10px; border-radius: 5px; cursor: pointer; }
+    .order { background: white; padding: 10px; margin: 5px 0; border-radius: 5px; }
+    .order button { margin-top: 5px; padding: 5px 10px; border: none; border-radius: 5px; cursor: pointer; }
+    .ready-btn { background: orange; color: white; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Restoran Sipariş Sistemi</h1>
+  </header>
+  <nav>
+    <button class="tab active" data-target="menu">Menü</button>
+    <button class="tab" data-target="orders">Alınan Siparişler</button>
+    <button class="tab" data-target="completed">Çıkan Siparişler</button>
+  </nav>
+
+  <!-- Menü -->
+  <section id="menu" class="active">
+    <h2>Menü</h2>
+    <div id="menu-list"></div>
+    <hr>
+    <input type="text" id="masaNo" placeholder="Masa No" />
+    <input type="text" id="paketBolge" placeholder="Paket Servis Bölgesi" />
+    <button onclick="submitOrder()">Siparişi Onayla</button>
+  </section>
+
+  <!-- Alınan Siparişler -->
+  <section id="orders">
+    <h2>Alınan Siparişler</h2>
+    <div id="orders-list"></div>
+  </section>
+
+  <!-- Çıkan Siparişler -->
+  <section id="completed">
+    <h2>Çıkan Siparişler</h2>
+    <div id="completed-list"></div>
+  </section>
+
+  <script>
+    // Firebase ayarlarını buraya koy (senin config ile)
+    const firebaseConfig = {
+      apiKey: "AIzaSyBn_Hs0AsIfvlb9XkTAlFud34Sq_YSTpXc",
+      authDomain: "emir-8f12d.firebaseapp.com",
+      databaseURL: "https://emir-8f12d-default-rtdb.firebaseio.com",
+      projectId: "emir-8f12d",
+      storageBucket: "emir-8f12d.firebasestorage.app",
+      messagingSenderId: "376550903339",
+      appId: "1:376550903339:web:58f36de771c9634d85246e",
+      measurementId: "G-JHF5JDZ0GQ"
+    };
+    const app = firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    // Menü öğeleri
+    const menu = [
+      { name: "Tavuk Pilav", price: 2500 },
+      { name: "Ekstra Tavuklu Pilav", price: 3500 },
+      { name: "Su", price: 250 },
+      { name: "İçecek", price: 500 }
+    ];
+    const selectedItems = [];
+
+    // Menü yükleme
+    const menuList = document.getElementById("menu-list");
+    menu.forEach((item, index) => {
+      const div = document.createElement("div");
+      div.className = "menu-item";
+      div.innerHTML = `
+        <span>${item.name} - ${item.price}₺</span>
+        <button onclick="addToOrder(${index})">+</button>
+      `;
+      menuList.appendChild(div);
+    });
+
+    function addToOrder(index) {
+      selectedItems.push(menu[index]);
+      alert(menu[index].name + " eklendi!");
+    }
+
+    function submitOrder() {
+      if (selectedItems.length === 0) return alert("Sipariş boş!");
+      const masaNo = document.getElementById("masaNo").value || "Paket";
+      const paketBolge = document.getElementById("paketBolge").value || "-";
+      const time = new Date().toLocaleTimeString();
+
+      const order = {
+        items: selectedItems,
+        masa: masaNo,
+        bolge: paketBolge,
+        time: time,
+        status: "pending"
+      };
+
+      db.ref("orders").push(order);
+      selectedItems.length = 0;
+      alert("Sipariş kaydedildi!");
+    }
+
+    // Siparişleri dinle
+    db.ref("orders").on("value", snapshot => {
+      const orders = snapshot.val();
+      const ordersList = document.getElementById("orders-list");
+      const completedList = document.getElementById("completed-list");
+      ordersList.innerHTML = "";
+      completedList.innerHTML = "";
+
+      for (let id in orders) {
+        const order = orders[id];
+        const div = document.createElement("div");
+        div.className = "order";
+        div.innerHTML = `
+          <b>Masa:</b> ${order.masa} (${order.bolge})<br>
+          <b>Saat:</b> ${order.time}<br>
+          <b>Ürünler:</b> ${order.items.map(i => i.name).join(", ")}
+        `;
+
+        if (order.status === "pending") {
+          const btn = document.createElement("button");
+          btn.className = "ready-btn";
+          btn.innerText = "Hazır";
+          btn.onclick = () => db.ref("orders/" + id).update({ status: "ready" });
+          div.appendChild(btn);
+          ordersList.appendChild(div);
+        } else {
+          completedList.appendChild(div);
+        }
+      }
+    });
+
+    // Sekmeler
+    document.querySelectorAll(".tab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll("section").forEach(s => s.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.target).classList.add("active");
+      });
+    });
+  </script>
+</body>
+</html>
